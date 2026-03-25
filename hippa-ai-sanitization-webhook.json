@@ -1,0 +1,312 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1bfrZqyB_LZGKtUxNaEA-Go15Ez-LhKBg",
+          "mode": "list",
+          "cachedResultName": "HIPAA_Incoming_PDF",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1bfrZqyB_LZGKtUxNaEA-Go15Ez-LhKBg"
+        },
+        "event": "fileCreated",
+        "options": {
+          "fileType": "all"
+        }
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "347812e6-63b9-482d-a039-50053244475a",
+      "name": "Google Drive Trigger",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "qsiRTtlwMZvqVWXR",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        368,
+        32
+      ],
+      "id": "ce4f2f7f-e9bb-4b59-b15d-a5dd4a087d36",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        208,
+        16
+      ],
+      "id": "26b18fca-89e8-4574-be8e-09e853b2542d",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "qsiRTtlwMZvqVWXR",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        784,
+        176
+      ],
+      "id": "86dd73b7-9f92-460e-8caf-7bed7ecb7845",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "vlyu3idQK2P5Tuus",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.text.substring(0, 5000) }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        784,
+        16
+      ],
+      "id": "9c8758cd-2415-4f6d-871d-bbca328cbb57",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "folderId": "1zTPVlWnD2wgUDzJZOPM09rglRGSsRRiq",
+        "title": "=HIPAA Summary - {{ $now.format('yyyy-MM-dd HH:mm') }}"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        16
+      ],
+      "id": "00b326a5-4de3-464e-9635-46269a21fcfa",
+      "name": "Create a document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "7UQgwDT380wdBdpx",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $node[\"Create a document\"].json[\"id\"] }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $node[\"AI Agent\"].json[\"output\"] }}"
+            },
+            {
+              "action": "insert",
+              "text": "={{ $node[\"AI Agent\"].json[\"output\"] }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        16
+      ],
+      "id": "60b5f3fa-fb56-4b7a-9486-70fdfbfedea0",
+      "name": "Update a document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "7UQgwDT380wdBdpx",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This script scrubs PII (SSNs and Phone Numbers) for HIPAA Compliance\nfor (const item of $input.all()) {\n  let text = item.json.text;\n\n  // 1. Mask Social Security Numbers (###-##-####)\n  text = text.replace(/\\d{3}-\\d{2}-\\d{4}/g, \"[SSN_REDACTED]\");\n\n  // 2. Mask Phone Numbers (multiple formats)\n  text = text.replace(/(\\+\\d{1,2}\\s?)?\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}/g, \"[PHONE_REDACTED]\");\n\n  // Return the sanitized text to the next node\n  item.json.sanitized_text = text;\n}\n\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        32
+      ],
+      "id": "0a349f5f-9c76-4b6d-ad41-48abd679a96f",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://webhook.site/2b4aa205-95ad-488f-9835-e82ef2d2ce62",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "summary_report",
+              "value": "output"
+            },
+            {
+              "name": "status",
+              "value": "processed_and_archived"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1439.157894736842,
+        16
+      ],
+      "id": "42109819-dd17-49d2-95bd-767b1556c5f5",
+      "name": "HTTP Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Create a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a document": {
+      "main": [
+        [
+          {
+            "node": "Update a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a document": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "07685af3-ee57-4300-b0bc-4bf02caeb062",
+  "meta": {
+    "instanceId": "9e8200df846fc95027881d6d0eb7dfcb4830dbe83c901861e7cc24fedf94d751"
+  },
+  "id": "yZ8jb1bMlnJ2quD5",
+  "tags": []
+}
